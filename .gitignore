@@ -1,0 +1,16 @@
+# Python virtual environments
+.venv/
+venv/
+budgeting_app_venv/
+
+# Python-generated files
+_pycache_/
+*.py[cod]
+
+# Local application data and secrets
+backend/budgeting.db
+.env
+
+# Test/tool_caches
+.pytest_cache/
+./mypy_cache

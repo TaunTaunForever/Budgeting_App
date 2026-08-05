@@ -1,0 +1,114 @@
+from typing import List
+
+from fastapi import Depends, FastAPI, HTTPException
+from sqlalchemy.orm import Session
+
+from app.database import Base, engine, get_db
+from app.models import Bill, Transaction
+from app.schemas import BillCreate, BillRead, TransactionCreate, TransactionRead
+
+Base.metadata.create_all(bind=engine)
+app = FastAPI(title="Budgeting App API", version="0.1.0")
+
+'''
+# Helper Functions
+def get_transaction_or_404(transaction_id: int) -> Transaction:
+    for transaction in transactions:
+        if transaction.id == transaction_id:
+            return transaction
+    raise HTTPException(status_code=404, detail="Transaction not found")
+
+def get_bill_or_404(bill_id: int) -> Bill:
+    for bill in bills:
+        if bill.id == bill_id:
+            return bill
+    raise HTTPException(status_code=404, detail="Bill not found")
+'''
+
+# API Endpoints
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/transactions", response_model=TransactionRead)
+def create_transaction(
+    transaction: TransactionCreate,
+    db: Session = Depends(get_db),
+) -> Transaction:
+    db_transaction = Transaction(**transaction.model_dump())
+    db.add(db_transaction)
+    db.commit()
+    db.refresh(db_transaction)
+    return db_transaction
+
+@app.get("/transactions", response_model=list[TransactionRead])
+def list_transactions(
+    db: Session = Depends(get_db),
+) -> list[Transaction]:
+    return db.query(Transaction).order_by(Transaction.date.desc()).all()
+
+@app.post("/bills", response_model=BillRead)
+def create_bill(bill: BillCreate, db: Session = Depends(get_db)) -> Bill:
+    db_bill = Bill(**bill.model_dump())
+    db.add(db_bill)
+    db.commit()
+    db.refresh(db_bill)
+    return db_bill
+
+
+@app.get("/bills", response_model=List[BillRead])
+def list_bills(db: Session = Depends(get_db)) -> List[Bill]:
+    return db.query(Bill).order_by(Bill.next_due_date.asc()).all()
+
+'''
+
+@app.get("/summary")
+def get_summary() -> dict:
+    total_expenses = sum(item.amount for item in transactions if item.kind == "expense")
+    total_income = sum(item.amount for item in transactions if item.kind == "income")
+    upcoming_bills = sum(item.amount for item in bills)
+
+    return {
+        "total_expenses": total_expenses,
+        "total_income": total_income,
+        "upcoming_bills": upcoming_bills,
+        "projected_savings": total_income - total_expenses - upcoming_bills,
+    }
+
+@app.put("/transactions/{transaction_id}", response_model=Transaction)
+def update_transaction(transaction_id: int, updated_transaction: Transaction) -> Transaction:
+    transaction = get_transaction_or_404(transaction_id)
+    transaction.amount = updated_transaction.amount
+    transaction.date = updated_transaction.date
+    transaction.category = updated_transaction.category
+    transaction.note = updated_transaction.note
+    transaction.kind = updated_transaction.kind
+    return transaction
+
+@app.delete("/transactions/{transaction_id}")
+def delete_transaction(transaction_id: int) -> dict:
+    for index, transaction in enumerate(transactions):
+        if transaction.id == transaction_id:
+            transactions.pop(index)
+            return {"message": "Transaction deleted"}
+    raise HTTPException(status_code=404, detail="Transaction not found")
+
+@app.put("/bills/{bill_id}", response_model=Bill)
+def update_bill(bill_id: int, updated_bill: Bill) -> Bill:
+    for index, bill in enumerate(bills):
+        if bill.id == bill_id:
+            updated_bill.id = bill_id
+            bills[index] = updated_bill
+            return updated_bill
+
+    raise HTTPException(status_code=404, detail="Bill not found")
+
+@app.delete("/bills/{bill_id}")
+def delete_bill(bill_id: int) -> dict:
+    for index, bill in enumerate(bills):
+        if bill.id == bill_id:
+            bills.pop(index)
+            return {"message": "Bill deleted"}
+    raise HTTPException(status_code=404, detail="Bill not found")
+'''
