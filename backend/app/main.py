@@ -10,20 +10,23 @@ from app.schemas import BillCreate, BillRead, TransactionCreate, TransactionRead
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="Budgeting App API", version="0.1.0")
 
-'''
-# Helper Functions
-def get_transaction_or_404(transaction_id: int) -> Transaction:
-    for transaction in transactions:
-        if transaction.id == transaction_id:
-            return transaction
-    raise HTTPException(status_code=404, detail="Transaction not found")
 
-def get_bill_or_404(bill_id: int) -> Bill:
-    for bill in bills:
-        if bill.id == bill_id:
-            return bill
-    raise HTTPException(status_code=404, detail="Bill not found")
-'''
+# Helper Functions
+def get_transaction_or_404(transaction_id: int, db: Session) -> Transaction:
+    transaction = (db.query(Transaction).filter(Transaction.id == transaction_id).first())
+
+    if transaction is None:
+        raise HTTPException(status_code=404, detail="Transaction not found")
+
+    return transaction
+
+def get_bill_or_404(bill_id: int, db: Session) -> Bill:
+    bill = (db.query(Bill).filter(Bill.id == bill_id).first())
+
+    if bill is None:
+        raise HTTPException(status_code=404, detail="Bill not found")
+
+    return bill
 
 # API Endpoints
 @app.get("/health")
@@ -60,6 +63,50 @@ def create_bill(bill: BillCreate, db: Session = Depends(get_db)) -> Bill:
 @app.get("/bills", response_model=List[BillRead])
 def list_bills(db: Session = Depends(get_db)) -> List[Bill]:
     return db.query(Bill).order_by(Bill.next_due_date.asc()).all()
+
+
+@app.put("/transactions/{transaction_id}", response_model=TransactionRead)
+def update_transaction(transaction_id: int, updated_transaction: TransactionCreate, db: Session = Depends(get_db)) -> Transaction:
+    transaction = get_transaction_or_404(transaction_id, db)
+
+    for key, value in updated_transaction.model_dump().items():
+        setattr(transaction, key, value)
+
+    db.commit()
+    db.refresh(transaction)
+
+    return transaction
+
+@app.delete("/transactions/{transaction_id}")
+def delete_transaction(transaction_id: int, db: Session = Depends(get_db)) -> dict:
+    transaction = get_transaction_or_404(transaction_id, db)
+
+    db.delete(transaction)
+    db.commit()
+
+    return {"message": "Transaction deleted"}
+
+@app.put("/bills/{bill_id}", response_model=BillRead)
+def update_bill(bill_id: int, updated_bill: BillCreate, db: Session = Depends(get_db)) -> Bill:
+    bill = get_bill_or_404(bill_id, db)
+
+    for key, value in updated_bill.model_dump().items():
+        setattr(bill, key, value)
+
+    db.commit()
+    db.refresh(bill)
+
+    return bill
+
+@app.delete("/bills/{bill_id}")
+def delete_bill(bill_id: int, db: Session = Depends(get_db)) -> dict:
+    bill = get_bill_or_404(bill_id, db)
+
+    db.delete(bill)
+    db.commit()
+
+    return {"message": "Bill deleted"}
+
 
 '''
 
