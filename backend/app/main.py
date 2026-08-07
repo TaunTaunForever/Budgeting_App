@@ -7,7 +7,9 @@ from app.database import Base, engine, get_db
 from app.models import Bill, Transaction
 from app.schemas import BillCreate, BillRead, TransactionCreate, TransactionRead, ForecastRead
 
-from datetime import date
+from datetime import date, timedelta
+
+from calendar import monthrange
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="Budgeting App API", version="0.1.0")
@@ -30,6 +32,30 @@ def get_bill_or_404(bill_id: int, db: Session) -> Bill:
 
     return bill
 
+def add_months(current_date: date, months: int) -> date:
+    month_index = current_date.month - 1 + months
+    year = current_date.year + month_index //12
+    month = month_index % 12 + 1
+    day = min(current_date.day, monthrange(year, month)[1])
+
+    return date(year, month, day)
+
+def get_next_occurrence(due_date: date, recurrence: str) -> date:
+    if recurrence == "weekly":
+        return due_date + timedelta(weeks=1)
+    
+    elif recurrence == "biweekly":
+        return due_date + timedelta(weeks=2)
+    
+    elif recurrence == "monthly":
+        return add_months(due_date, 1)
+
+    elif recurrence == "yearly":
+        return add_months(due_date, 12)
+    else:
+        raise ValueError(f"Unsupported recurrence {recurrence}")
+
+    
 # API Endpoints
 @app.get("/health")
 def health() -> dict:
@@ -119,9 +145,19 @@ def get_forecast(start_date: date, end_date: date, starting_balance:float = 0, d
     income = sum(transaction.amount for transaction in transactions if transaction.kind == "income")
     expenses = sum(transaction.amount for transaction in transactions if transaction.kind == "expense")
 
-    bills_due = (db.query(Bill).filter(Bill.next_due_date >= start_date, Bill.next_due_date <= end_date).all())
+    bills = (db.query(Bill).filter(Bill.next_due_date <= end_date).all())
+    scheduled_bills = 0.0
 
-    scheduled_bills = sum(bill.amount for bill in bills_due)
+    for bill in bills:
+        occurrences_date = bill.next_due_date
+
+        while occurrences_date < start_date:
+            occurrences_date = get_next_occurrence(occurrences_date, bill.recurrence)
+
+        while occurrences_date <= end_date:
+            scheduled_bills += bill.amount
+
+            occurrences_date = get_next_occurrence(occurrences_date, bill.recurrence)
 
     projected_savings = starting_balance + income - expenses - scheduled_bills
 
