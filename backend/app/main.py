@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.database import Base, engine, get_db
 from app.models import Bill, Transaction
-from app.schemas import BillCreate, BillRead, TransactionCreate, TransactionRead
+from app.schemas import BillCreate, BillRead, TransactionCreate, TransactionRead, ForecastRead
+
+from datetime import date
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="Budgeting App API", version="0.1.0")
@@ -107,6 +109,24 @@ def delete_bill(bill_id: int, db: Session = Depends(get_db)) -> dict:
 
     return {"message": "Bill deleted"}
 
+@app.get("/forecast", response_model=ForecastRead)
+def get_forecast(start_date: date, end_date: date, starting_balance:float = 0, db: Session = Depends(get_db)) -> ForecastRead:
+    if start_date > end_date:
+        raise HTTPException(status_code=400, detail="Start date must be before end date")
+
+    transactions = db.query(Transaction).filter(Transaction.date >= start_date, Transaction.date <= end_date).all()
+
+    income = sum(transaction.amount for transaction in transactions if transaction.kind == "income")
+    expenses = sum(transaction.amount for transaction in transactions if transaction.kind == "expense")
+
+    bills_due = (db.query(Bill).filter(Bill.next_due_date >= start_date, Bill.next_due_date <= end_date).all())
+
+    scheduled_bills = sum(bill.amount for bill in bills_due)
+
+    projected_savings = starting_balance + income - expenses - scheduled_bills
+
+    return ForecastRead(start_date=start_date, end_date=end_date, starting_balance=starting_balance, income=income, \
+                        expenses=expenses, scheduled_bills=scheduled_bills, projected_savings=projected_savings)
 
 '''
 
